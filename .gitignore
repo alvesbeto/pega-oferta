@@ -20,3 +20,11 @@ servicos/whatsapp/.instancias.json
 servicos/whatsapp/.sessao-*/
 dados/mercado-livre/
 dados/whatsapp-quedas.log
+
+.agents/
+.claude/
+.cursor/
+AGENTS.md
+CLAUDE.md
+.cursor
+.claude
