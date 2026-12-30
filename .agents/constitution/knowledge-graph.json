@@ -1,0 +1,39 @@
+{
+  "metadata": {
+    "spec_id": "project-init",
+    "version": "1.0.0",
+    "created": "2026-12-17T21:22:00-03:00",
+    "project": "pega-oferta",
+    "type": "initial-discovery"
+  },
+  "context": {
+    "workingDirectory": "/home/beto/Documentos/dev/Repositorios/pega-oferta",
+    "projectName": "pega-oferta"
+  },
+  "stack": {
+    "primaryLanguage": "TypeScript",
+    "framework": "Next.js 15 + React 19",
+    "buildSystem": "npm scripts (next build, tsc --noEmit, node:test)",
+    "database": "SQLite via node:sqlite",
+    "sidecar": "servicos/whatsapp (Baileys)"
+  },
+  "conventions": {
+    "folderStructure": ["src/app", "src/lib", "src/components", "servicos/whatsapp", "tests", "scripts", ".agents"],
+    "namingPatterns": ["português no domínio", "snake_case no SQLite", "gerarId(prefixo)", "preço em reais"],
+    "configFiles": ["package.json", "tsconfig.json", "next.config.ts", "postcss.config.mjs"],
+    "testingPattern": "tests/*.test.mjs com node:test importando src/lib/*.ts"
+  },
+  "architecture": {
+    "style": "monólito Next local + processo WhatsApp",
+    "layers": ["src/app (HTTP e páginas)", "src/lib (regra)", "dados/ (sqlite e segredo)"],
+    "patterns": ["route handler fino", "timer em instrumentation-node", "migração aditiva no próprio getDb"]
+  },
+  "references": {
+    "constitution": ".agents/constitution/architecture.md",
+    "ontology": ".agents/constitution/ontology.md",
+    "capabilityMap": ".agents/specs/CAPABILITY_MAP.md",
+    "product": ".agents/specs/PRODUCT.md",
+    "tech": ".agents/specs/TECH.md"
+  },
+  "source": "sdd-init"
+}

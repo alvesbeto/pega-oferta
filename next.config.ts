@@ -1,35 +1,24 @@
 import type { NextConfig } from "next";
 
-const DADOS_GERENCIADOS = /[\\/]dados[\\/]/;
-const IGNORAR_EXTRA =
-  /(?:^|[\\/])(?:dados|servicos[\\/]whatsapp[\\/]\.sessao[^\\/]*)(?:[\\/]|$)/;
-
-function ignoradosDoWatch(atual: unknown): RegExp {
-  if (atual instanceof RegExp) {
-    return new RegExp(`(?:${atual.source})|(?:${IGNORAR_EXTRA.source})`);
-  }
-  return /(?:^|[\\/])(?:\.(?:git|next)|node_modules|dados)(?:[\\/]|$)|(?:^|[\\/])servicos[\\/]whatsapp[\\/]\.sessao/;
-}
+// O Next.js manda estatistica anonima de uso para a empresa dele. Aqui nao sai nada.
+process.env.NEXT_TELEMETRY_DISABLED = "1";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  // Foto e video mandados pela tela Conversas passam pelo middleware
+  experimental: { middlewareClientMaxBodySize: "30mb" },
   images: {
     unoptimized: true,
   },
   serverExternalPackages: ["node:sqlite", "playwright-core"],
-  webpack: (config) => {
-    config.watchOptions = {
-      ...config.watchOptions,
-      ignored: ignoradosDoWatch(config.watchOptions?.ignored),
-    };
-    const managed = [...(config.snapshot?.managedPaths ?? [])];
-    managed.push(DADOS_GERENCIADOS);
-    config.snapshot = {
-      ...config.snapshot,
-      managedPaths: managed,
-    };
-    return config;
-  },
+  // Telas que viraram uma so na 2.0. O endereco leva junto o ?colar= do botao de favoritos
+  redirects: async () => [
+    { source: "/funil", destination: "/ofertas", permanent: false },
+    { source: "/pedagio", destination: "/atualizacoes", permanent: false },
+    { source: "/fila", destination: "/ofertas", permanent: false },
+    { source: "/fila/redes", destination: "/redes/contas#regras", permanent: false },
+    { source: "/redes/regras", destination: "/redes/contas#regras", permanent: false },
+  ],
 };
 
 export default nextConfig;

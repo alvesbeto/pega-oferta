@@ -8,11 +8,9 @@ import {
   type LojaDetectada,
 } from "./afiliado";
 import type { Marca } from "./db";
-import { extrairMetadadosUrl, metaVazia } from "./scraper-og";
-import { fotoCombinaComUrlProduto } from "./fila-foto";
+import { extrairMetadadosUrl } from "./scraper-og";
 import { finalizarLinkAfiliado, fotoProdutoShopee } from "./shopee-api";
-import { lerProdutoMercadoLivre } from "./mercado-livre";
-import { tituloParedeMercadoLivre, urlProdutoMercadoLivre } from "./vitrine-ml";
+import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
 import { extrairPrecos } from "./preco";
 
 export { extrairPrecos };
@@ -109,10 +107,6 @@ export function extrairUrls(texto: string): string[] {
     });
 }
 
-export function extrairUrl(texto: string): string {
-  return extrairUrls(texto)[0] || "";
-}
-
 /** Abre os links da mensagem (ate 4) e fica com o primeiro que chega numa loja oficial. */
 export async function urlDaLojaNaMensagem(texto: string): Promise<{ encontrada: string; expandida: string }> {
   const urls = extrairUrls(texto).slice(0, 4);
@@ -189,6 +183,16 @@ export function extrairTitulo(texto: string): string {
   return finalStr.slice(0, 140);
 }
 
+/** Parcelamento que estava escrito na mensagem e fecha com o preco. Nunca inventa. */
+export function parcelasDaMensagem(texto: string, preco: number): string {
+  for (const m of texto.matchAll(/(\d{1,2})\s*x\s*(?:de\s*)?R\$\s*(\d[\d.]*,\d{2})(\s*sem\s+juros)?/gi)) {
+    const valor = Number(m[2].replace(/\./g, "").replace(",", "."));
+    const total = Number(m[1]) * valor;
+    if (preco > 0 && total >= preco * 0.97 && total <= preco * 1.35) return `${m[1]}x de ${formatarMoeda(valor)}${m[3] ? " sem juros" : ""}`;
+  }
+  return "";
+}
+
 export function formatarMensagemOferta(
   oferta: {
     titulo: string;
@@ -199,6 +203,7 @@ export function formatarMensagemOferta(
     cupom: string;
     url_afiliado: string;
     imagem_url: string;
+    texto_original?: string;
   },
   template: string,
   extras?: { marca?: string; vitrine?: string }
@@ -211,8 +216,7 @@ export function formatarMensagemOferta(
   );
   const economiaVal = temAntigo && oferta.preco_antigo ? oferta.preco_antigo - oferta.preco : 0;
   const economiaFmt = economiaVal > 0 ? formatarMoeda(economiaVal) : "";
-  const parcelasFmt =
-    oferta.preco >= 100 ? `10x de ${formatarMoeda(oferta.preco / 10)} sem juros` : "";
+  const parcelasFmt = parcelasDaMensagem(oferta.texto_original || "", oferta.preco);
 
   let blocoPreco = "";
   if (temAntigo && oferta.preco_antigo) {
@@ -260,7 +264,8 @@ export function formatarMensagemOferta(
     saida.push(substituida.replace(/[ \t]+$/g, ""));
   }
 
-  return saida.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  // O preco sai com espaco comum: com o espaco colado do navegador, o celular pinta o numero como se fosse link
+  return saida.join("\n").replace(/\u00a0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 export async function parsearTextoOferta(
@@ -271,23 +276,13 @@ export async function parsearTextoOferta(
 ): Promise<OfertaParseada> {
   const { encontrada: urlEncontrada, expandida: urlExpandida } = await urlDaLojaNaMensagem(textoBruto);
   const meta = urlExpandida
-    ? { ...(await extrairMetadadosUrl(urlExpandida, exigirFotoDaLoja)) }
-    : metaVazia();
-  // HTTP sem cookie cai na parede "Seguranca — Mercado Livre". O titulo e a foto de la nao valem.
-  if (tituloParedeMercadoLivre(meta.tituloPagina)) {
-    meta.tituloPagina = "";
-    meta.imagemUrl = "";
-  }
-  if (meta.imagemUrl && urlExpandida && !fotoCombinaComUrlProduto(meta.imagemUrl, urlExpandida)) {
-    meta.imagemUrl = "";
-  }
+    ? await extrairMetadadosUrl(urlExpandida, exigirFotoDaLoja)
+    : { imagemUrl: "", tituloPagina: "" };
   // A pagina nao entregou a foto: Mercado Livre pelo Chrome logado, Shopee pela API de afiliados
   if (urlExpandida && !meta.imagemUrl) {
-    const produtoMl = urlProdutoMercadoLivre(urlExpandida)
-      ? await lerProdutoMercadoLivre(urlExpandida).catch(() => ({ foto: "", titulo: "" }))
-      : { foto: "", titulo: "" };
-    meta.imagemUrl = produtoMl.foto || (await fotoProdutoShopee(urlExpandida).catch(() => ""));
-    if (!meta.tituloPagina && produtoMl.titulo) meta.tituloPagina = produtoMl.titulo;
+    meta.imagemUrl =
+      (await extrairFotoProdutoMercadoLivre(urlExpandida).catch(() => "")) ||
+      (await fotoProdutoShopee(urlExpandida).catch(() => ""));
   }
   const { preco, precoAntigo, descontoPct } = extrairPrecos(textoBruto);
   const cupom = extrairCupom(textoBruto);

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { lerCorpo } from "@/lib/corpo";
 import { dispararOferta, dispararOfertaEmGrupos } from "@/lib/disparador";
 
 export const dynamic = "force-dynamic";
@@ -8,17 +9,17 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const body = (await req.json().catch(() => ({}))) as {
+  const body = await lerCorpo<{
     ignorar_travas?: boolean;
     destinos?: string[];
     instancia?: string;
     mensagem_custom?: string;
-  };
+  }>(req, "instancia", "mensagem_custom");
 
-  // Disparo direto para grupos escolhidos do WhatsApp (com foto do produto).
-  // Clique manual: o usuario decidiu na hora, entao nao passa pelas travas.
-  if ((body.destinos || []).some((d) => d.trim())) {
-    const r = await dispararOfertaEmGrupos(id, body.destinos || [], {
+  // Disparo direto para destinos escolhidos: a pessoa decidiu na hora, entao nao passa pelas travas.
+  const destinos = Array.isArray(body.destinos) ? body.destinos.map(String).filter((d) => d.trim()) : [];
+  if (destinos.length) {
+    const r = await dispararOfertaEmGrupos(id, destinos, {
       instancia: body.instancia,
       mensagemCustom: body.mensagem_custom,
       ignorarTravas: true,
@@ -26,15 +27,10 @@ export async function POST(
     if (!r) {
       return NextResponse.json({ ok: false, erro: "Oferta nao encontrada." }, { status: 404 });
     }
-    if (!r.ok && /sem foto/i.test(r.detalhe)) {
-      return NextResponse.json({ ...r, erro: r.detalhe }, { status: 422 });
-    }
     return NextResponse.json(r);
   }
 
   const resultado = await dispararOferta(id, Boolean(body.ignorar_travas));
-  if (!resultado.ok && /sem foto/i.test(resultado.detalhe)) {
-    return NextResponse.json({ ...resultado, erro: resultado.detalhe }, { status: 422 });
-  }
+  if (!resultado) return NextResponse.json({ ok: false, erro: "Oferta nao encontrada." }, { status: 404 });
   return NextResponse.json(resultado, { status: resultado.ok ? 200 : 422 });
 }

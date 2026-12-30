@@ -5,7 +5,7 @@ echo ""
 echo "========================================================="
 echo "   PEGA-OFERTA | Ofertas no Piloto Automático"
 echo "   Projeto aberto (MIT) · Grátis para sempre"
-echo "   Pedágio: seguir @mongarde e @joaoedicao no X"
+echo "   Pedágio: seguir @mongarde no X"
 echo "========================================================="
 echo ""
 
@@ -28,14 +28,13 @@ echo "[2/4] Instalando motor do WhatsApp (Multi-Instância QR)..."
 (cd servicos/whatsapp && npm install)
 
 echo ""
-echo "[3/4] Compilando painel (produção)..."
-rm -rf .next
+echo "[3/4] Preparando o painel (um ou dois minutos, só na primeira vez)..."
 npm run build
 
 echo ""
-echo "[4/4] Subindo Pega Oferta (Painel + WhatsApp + Coletor 20s)..."
+echo "[4/4] Subindo Pega Oferta (Painel + WhatsApp)..."
 echo "Abra http://localhost:3000/instalar no navegador."
 echo ""
 
 (sleep 4 && (open "http://localhost:3000/instalar" 2>/dev/null || xdg-open "http://localhost:3000/instalar" 2>/dev/null || true)) &
-node scripts/tudo.mjs --producao
+npm run tudo

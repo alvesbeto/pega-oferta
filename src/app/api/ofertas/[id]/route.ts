@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { lerCorpo } from "@/lib/corpo";
 import { getDb } from "@/lib/db";
 import { fotoOfertaValida } from "@/lib/fila-foto";
 
@@ -8,12 +9,12 @@ export async function PATCH(
 ) {
   const { id } = await context.params;
   const db = getDb();
-  const body = (await req.json()) as {
+  const body = await lerCorpo<{
     status?: string;
     titulo?: string;
     preco?: number;
     cupom?: string;
-  };
+  }>(req, "status", "titulo", "cupom");
 
   const existente = db.prepare("SELECT id, imagem_url FROM ofertas WHERE id = ?").get(id) as
     | { id: string; imagem_url: string }
