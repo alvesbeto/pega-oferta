@@ -7,6 +7,7 @@ import { triarTodos } from "./grupos";
 import { extrairMetadadosUrl } from "./scraper-og";
 import { converterLinkAfiliado, detectarLoja, extrairHashDedup } from "./afiliado";
 import { finalizarLinkAfiliado } from "./shopee-api";
+import { statusInicialDaOferta } from "./fila-foto";
 
 export interface ResultadoMonitor {
   monitor_id: string;
@@ -83,7 +84,7 @@ export async function checarMonitor(monitorId: string): Promise<ResultadoMonitor
         db.prepare(`
           INSERT INTO ofertas
             (id, marca_id, titulo, loja, url_original, url_afiliado, hash_dedup, preco_antigo, preco, desconto_pct, cupom, imagem_url, texto_original, status, cliques, exemplo, criado_em)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, 'aprovada', 0, 0, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, 0, 0, ?)
         `).run(
           ofertaCriadaId,
           marca.id,
@@ -97,6 +98,7 @@ export async function checarMonitor(monitorId: string): Promise<ResultadoMonitor
           desconto,
           imagem,
           `[Monitor de Preco] ${titulo} atingiu R$ ${precoDetectado.toFixed(2)} (alvo R$ ${monitor.preco_alvo.toFixed(2)})`,
+          statusInicialDaOferta(imagem, "aprovada"),
           agora
         );
       }

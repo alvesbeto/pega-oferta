@@ -71,9 +71,15 @@ export async function POST(req: Request) {
       ignorarTravas: Boolean(body.ignorar_travas),
     });
     if (!r) return NextResponse.json({ erro: "Oferta nao encontrada." }, { status: 404 });
+    if (!r.ok && /sem foto/i.test(r.detalhe)) {
+      return NextResponse.json({ ...r, erro: r.detalhe }, { status: 422 });
+    }
     return NextResponse.json(r);
   }
 
   const res = await dispararOferta(body.oferta_id, Boolean(body.ignorar_travas));
+  if (!res.ok && /sem foto/i.test(res.detalhe)) {
+    return NextResponse.json({ ...res, erro: res.detalhe }, { status: 422 });
+  }
   return NextResponse.json(res, { status: res.ok ? 200 : 422 });
 }

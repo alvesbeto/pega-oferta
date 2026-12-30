@@ -8,6 +8,10 @@ export interface MetadadosProduto {
   tituloPagina: string;
   precoAtual: number;
   precoAntigo: number;
+  /** A pagina respondeu (mesmo que nao seja produto). */
+  abriu: boolean;
+  /** URL final e de produto, nao home/busca/vitrine. */
+  paginaProduto: boolean;
 }
 
 function parseNumeroPreco(raw: string): number {
@@ -140,90 +144,151 @@ function paginaDoProdutoAliExpress(urlStr: string): string {
   }
 }
 
+/** Sempre objeto novo: parsearTextoOferta grava foto aqui; reutilizar o mesmo objeto vazava entre ofertas. */
+export function metaVazia(): MetadadosProduto {
+  return {
+    imagemUrl: "",
+    tituloPagina: "",
+    precoAtual: 0,
+    precoAntigo: 0,
+    abriu: false,
+    paginaProduto: false,
+  };
+}
+
+const UA_NAVEGADOR =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
+/** Shopee entrega og:title e og:image para a previa do WhatsApp e omite os dois no Chrome. */
+const UA_PREVIA = "WhatsApp/2.23.20.0";
+
+function tituloUtil(titulo: string): boolean {
+  const t = titulo.replace(/\s+/g, " ").trim();
+  if (t.length < 6) return false;
+  if (/^(amazon(\.com(\.br)?)?|shopee|mercado livre|aliexpress|magalu|magazine luiza)$/i.test(t)) return false;
+  if (/n[aã]o foi poss[ií]vel encontrar esta p[aá]gina|algo deu errado/i.test(t)) return false;
+  return true;
+}
+
+function metadadosUteis(meta: MetadadosProduto): boolean {
+  return Boolean(meta.imagemUrl) || tituloUtil(meta.tituloPagina);
+}
+
+/** Amazon costuma devolver so o nome da loja em `/dp/`; a pagina movel `/gp/aw/d/` ainda abre. */
+function urlAmazonMovel(urlStr: string): string {
+  try {
+    const u = new URL(urlStr);
+    if (!/(^|\.)amazon\.com(?:\.[a-z.]+)?$/i.test(u.hostname)) return "";
+    const asin = u.href.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})/i)?.[1];
+    if (!asin) return "";
+    const movel = `https://${u.hostname}/gp/aw/d/${asin.toUpperCase()}`;
+    return movel === urlStr ? "" : movel;
+  } catch {
+    return "";
+  }
+}
+
+function lerHtml(documento: string, pagina: string, exigirProduto: boolean): MetadadosProduto {
+  const html = documento.slice(0, 180_000);
+  const paginaProduto = ehPaginaComFotoDeProduto(pagina);
+  const imagemUrl = exigirProduto && !paginaProduto ? "" : fotoDaPagina(documento, pagina);
+
+  const titlePatterns = [
+    /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i,
+    /<title[^>]*>([^<]+)<\/title>/i,
+  ];
+
+  let tituloPagina = "";
+  for (const r of titlePatterns) {
+    const m = html.match(r);
+    if (m && m[1]) {
+      tituloPagina = m[1]
+        .replace(/&amp;/g, "&")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/\s*\|\s*Amazon.*$/i, "")
+        .replace(/\s*\|\s*Mercado Livre.*$/i, "")
+        .replace(/\s*\|\s*Shopee.*$/i, "")
+        .trim();
+      if (tituloUtil(tituloPagina)) break;
+      tituloPagina = "";
+    }
+  }
+
+  const pricePatterns = [
+    /<meta[^>]+property=["']product:price:amount["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']product:price:amount["']/i,
+    /<meta[^>]+itemprop=["']price["'][^>]+content=["']([^"']+)["']/i,
+    /"(?:lowPrice|price)"\s*:\s*"?(\d+(?:[.,]\d{1,2})?)"?/i,
+    /R\$\s*([\d.]+,\d{2})/i,
+  ];
+
+  let precoAtual = 0;
+  for (const r of pricePatterns) {
+    const m = html.match(r);
+    if (m && m[1]) {
+      const val = parseNumeroPreco(m[1]);
+      if (val >= 5 && val <= 100_000) {
+        precoAtual = val;
+        break;
+      }
+    }
+  }
+
+  let precoAntigo = 0;
+  const oldMatch = html.match(/"(?:highPrice|originalPrice|listPrice)"\s*:\s*"?(\d+(?:[.,]\d{1,2})?)"?/i);
+  if (oldMatch && oldMatch[1]) {
+    const val = parseNumeroPreco(oldMatch[1]);
+    if (val > precoAtual && val <= 150_000) precoAntigo = val;
+  }
+
+  return { imagemUrl, tituloPagina, precoAtual, precoAntigo, abriu: true, paginaProduto };
+}
+
+async function baixarPagina(url: string, userAgent: string): Promise<{ final: string; html: string } | null> {
+  const res = await fetchSeguro(url, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(7000),
+    headers: {
+      "User-Agent": userAgent,
+      Accept: "text/html,application/xhtml+xml",
+      "Accept-Language": "pt-BR,pt;q=0.9",
+    },
+  });
+  if (!res.ok) return null;
+  return { final: res.url || url, html: await res.text() };
+}
+
+async function lerUrl(url: string, userAgent: string, exigirProduto: boolean): Promise<MetadadosProduto | null> {
+  const pagina = await baixarPagina(url, userAgent);
+  if (!pagina) return null;
+  return lerHtml(pagina.html, pagina.final, exigirProduto);
+}
+
 /**
  * Le foto, titulo e preco da pagina. Com `exigirProduto`, so aceita a foto se a pagina final
  * (depois dos redirecionamentos) for de um produto: home, busca ou erro da loja trazem logo/banner.
  */
 export async function extrairMetadadosUrl(urlStr: string, exigirProduto = false): Promise<MetadadosProduto> {
-  if (!urlStr || !/^https?:\/\//i.test(urlStr)) {
-    return { imagemUrl: "", tituloPagina: "", precoAtual: 0, precoAntigo: 0 };
-  }
+  if (!urlStr || !/^https?:\/\//i.test(urlStr)) return metaVazia();
 
   urlStr = paginaDoProdutoAliExpress(urlStr);
   try {
-    const res = await fetchSeguro(urlStr, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(7000),
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-        Accept: "text/html,application/xhtml+xml",
-        "Accept-Language": "pt-BR,pt;q=0.9",
-      },
-    });
+    const primeira = await lerUrl(urlStr, UA_NAVEGADOR, exigirProduto);
+    if (primeira && metadadosUteis(primeira)) return primeira;
 
-    if (!res.ok) return { imagemUrl: "", tituloPagina: "", precoAtual: 0, precoAntigo: 0 };
-    const pagina = res.url || urlStr;
-    const documento = await res.text();
-    const html = documento.slice(0, 180_000);
+    const previa = await lerUrl(urlStr, UA_PREVIA, exigirProduto);
+    if (previa && metadadosUteis(previa)) return previa;
 
-    // 1. Foto do produto (a pagina inteira: a landingImage da Amazon fica longe do topo)
-    const imagemUrl = exigirProduto && !ehPaginaComFotoDeProduto(pagina) ? "" : fotoDaPagina(documento, pagina);
-
-    // 2. Titulo (og:title / <title>)
-    const titlePatterns = [
-      /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i,
-      /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i,
-      /<title[^>]*>([^<]+)<\/title>/i,
-    ];
-
-    let tituloPagina = "";
-    for (const r of titlePatterns) {
-      const m = html.match(r);
-      if (m && m[1]) {
-        tituloPagina = m[1]
-          .replace(/&amp;/g, "&")
-          .replace(/&quot;/g, '"')
-          .replace(/&#39;/g, "'")
-          .replace(/\s*\|\s*Amazon.*$/i, "")
-          .replace(/\s*\|\s*Mercado Livre.*$/i, "")
-          .replace(/\s*\|\s*Shopee.*$/i, "")
-          .trim();
-        break;
-      }
+    const amazon = urlAmazonMovel(urlStr);
+    if (amazon) {
+      const movel = await lerUrl(amazon, UA_NAVEGADOR, exigirProduto);
+      if (movel && metadadosUteis(movel)) return movel;
     }
 
-    // 3. Preco atual (meta product:price:amount / JSON-LD / itemprop)
-    const pricePatterns = [
-      /<meta[^>]+property=["']product:price:amount["'][^>]+content=["']([^"']+)["']/i,
-      /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']product:price:amount["']/i,
-      /<meta[^>]+itemprop=["']price["'][^>]+content=["']([^"']+)["']/i,
-      /"(?:lowPrice|price)"\s*:\s*"?(\d+(?:[.,]\d{1,2})?)"?/i,
-      /R\$\s*([\d.]+,\d{2})/i,
-    ];
-
-    let precoAtual = 0;
-    for (const r of pricePatterns) {
-      const m = html.match(r);
-      if (m && m[1]) {
-        const val = parseNumeroPreco(m[1]);
-        if (val >= 5 && val <= 100_000) {
-          precoAtual = val;
-          break;
-        }
-      }
-    }
-
-    let precoAntigo = 0;
-    const oldMatch = html.match(/"(?:highPrice|originalPrice|listPrice)"\s*:\s*"?(\d+(?:[.,]\d{1,2})?)"?/i);
-    if (oldMatch && oldMatch[1]) {
-      const val = parseNumeroPreco(oldMatch[1]);
-      if (val > precoAtual && val <= 150_000) precoAntigo = val;
-    }
-
-    return { imagemUrl, tituloPagina, precoAtual, precoAntigo };
+    return primeira || previa || metaVazia();
   } catch {
-    return { imagemUrl: "", tituloPagina: "", precoAtual: 0, precoAntigo: 0 };
+    return metaVazia();
   }
 }
 

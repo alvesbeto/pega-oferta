@@ -23,6 +23,9 @@ import { fetchSeguro } from "./rede-segura";
 import { finalizarLinkAfiliado } from "./shopee-api";
 import { ehFonteDeTerceiro, fontesTerceirosLiberadas } from "./termos";
 import { canalTelegramDaUrl, lerPostsDaPrevia, urlPreviaTelegram } from "./telegram-publico";
+import { fotoOfertaValida, statusInicialDaOferta } from "./fila-foto";
+import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
+import { tituloParedeMercadoLivre, urlProdutoMercadoLivre } from "./vitrine-ml";
 
 export interface ResultadoColeta {
   fonte_id: string;
@@ -354,7 +357,7 @@ async function coletarPromobit(fonte: Fonte, marca: Marca): Promise<ResultadoCol
         id, marca_id, fonte_id, titulo, loja, preco, preco_antigo, desconto_pct,
         cupom, url_original, url_afiliado, imagem_url, hash_dedup, status,
         cliques, exemplo, origem_label, texto_original, criado_em, enviada_em
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nova', 0, 0, ?, ?, ?, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, NULL)
     `);
 
     for (const o of lista) {
@@ -442,6 +445,7 @@ async function coletarPromobit(fonte: Fonte, marca: Marca): Promise<ResultadoCol
         link.urlAfiliado,
         imagem,
         hashDedup,
+        statusInicialDaOferta(imagem),
         origemLabel,
         `${titulo} — ${o.storeName || ""}`.slice(0, 300),
         criadoEm
@@ -603,7 +607,7 @@ async function coletarPechinchou(fonte: Fonte, marca: Marca): Promise<ResultadoC
         id, marca_id, fonte_id, titulo, loja, preco, preco_antigo, desconto_pct,
         cupom, url_original, url_afiliado, imagem_url, hash_dedup, status,
         cliques, exemplo, origem_label, texto_original, criado_em, enviada_em
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nova', 0, 0, ?, ?, ?, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, NULL)
     `);
 
     for (const p of lista) {
@@ -670,6 +674,7 @@ async function coletarPechinchou(fonte: Fonte, marca: Marca): Promise<ResultadoC
           conv.urlAfiliado,
           p.image || "",
           hashDedup,
+          statusInicialDaOferta(p.image || ""),
           p.store?.name ? `Pechinchou · ${p.store.name}` : "Pechinchou",
           `${titulo} — ${p.subcategory?.name || ""}`.slice(0, 300),
           criadoEm
@@ -742,7 +747,7 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
         id, marca_id, fonte_id, titulo, loja, preco, preco_antigo, desconto_pct,
         cupom, url_original, url_afiliado, imagem_url, hash_dedup, status,
         cliques, exemplo, origem_label, texto_original, criado_em, enviada_em
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nova', 0, 0, ?, ?, ?, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, NULL)
     `);
 
     for (const post of novos) {
@@ -778,6 +783,7 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
           // So a foto da pagina do produto: a foto do post costuma ser a arte/logo do canal
           oferta.imagem_url,
           oferta.hash_dedup,
+          statusInicialDaOferta(oferta.imagem_url),
           fonte.nome,
           post.texto.slice(0, 2000),
           post.data ? new Date(post.data).toISOString() : new Date().toISOString()
@@ -881,7 +887,7 @@ export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
         id, marca_id, fonte_id, titulo, loja, preco, preco_antigo, desconto_pct,
         cupom, url_original, url_afiliado, imagem_url, hash_dedup, status,
         cliques, exemplo, origem_label, texto_original, criado_em, enviada_em
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nova', 0, 0, ?, ?, ?, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, NULL)
     `);
 
     for (const bloco of limiteItens) {
@@ -914,7 +920,10 @@ export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
       const urlExpandida = await desencurtarUrl(link);
       if (!imagem) {
         const meta = await extrairMetadadosUrl(urlExpandida);
-        imagem = meta.imagemUrl;
+        imagem = tituloParedeMercadoLivre(meta.tituloPagina) ? "" : meta.imagemUrl;
+      }
+      if (!fotoOfertaValida(imagem) && urlProdutoMercadoLivre(urlExpandida)) {
+        imagem = await extrairFotoProdutoMercadoLivre(urlExpandida).catch(() => "");
       }
       const hashDedup = extrairHashDedup(urlExpandida, titulo);
 
@@ -953,6 +962,7 @@ export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
         conv.urlAfiliado,
         imagem,
         hashDedup,
+        statusInicialDaOferta(imagem),
         fonte.nome,
         textoCombinado.slice(0, 500),
         criadoEm

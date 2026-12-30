@@ -18,11 +18,13 @@ export function MercadoLivreFoto() {
         setSituacao(
           status.estado === "sem_login"
             ? "Sem login: ofertas do Mercado Livre vindas de grupos podem sair sem foto."
-            : status.estado === "verificacao"
-              ? "O Mercado Livre pediu verificação. Clique no botão e conclua no navegador."
-              : status.estado === "pausado" && status.ate
-                ? `Mercado Livre pediu calma; consultas voltam às ${new Date(status.ate).toLocaleTimeString("pt-BR")}.`
-                : "Login ok: a foto das ofertas do Mercado Livre vem da página do produto."
+            : status.estado === "aguardando"
+              ? "Janela de login aberta. Entre na conta, marque manter conectado e feche a janela."
+              : status.estado === "verificacao"
+                ? "O Mercado Livre pediu verificação. Clique no botão e conclua no navegador."
+                : status.estado === "pausado" && status.ate
+                  ? `Mercado Livre pediu calma; consultas voltam às ${new Date(status.ate).toLocaleTimeString("pt-BR")}.`
+                  : "Login ok: a foto das ofertas do Mercado Livre vem da página do produto."
         );
       } catch {
         /* a proxima consulta atualiza */

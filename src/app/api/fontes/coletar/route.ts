@@ -9,35 +9,16 @@ let ultimaExecucao: string | null = null;
 let novasUltima = 0;
 let duplicadasUltima = 0;
 
-export async function GET() {
+async function executarColeta(opcoes: { fonte_id?: string; automatico?: boolean }) {
   const db = getDb();
-  const row = db
-    .prepare("SELECT COUNT(*) as total FROM fontes WHERE tipo = 'rss' AND ativa = 1")
-    .get() as { total: number };
-  return NextResponse.json({
-    rodando: coletandoAgora,
-    ultima_execucao: ultimaExecucao,
-    novas_ultima: novasUltima,
-    duplicadas_ultima: duplicadasUltima,
-    fontes_ativas: row.total,
-    intervalo_segundos: 20,
-  });
-}
 
-export async function POST(req: Request) {
-  const db = getDb();
-  const body = (await req.json().catch(() => ({}))) as {
-    fonte_id?: string;
-    automatico?: boolean;
-  };
-
-  if (coletandoAgora && body.automatico) {
+  if (coletandoAgora && opcoes.automatico) {
     return NextResponse.json({ pulado: true, motivo: "Coleta anterior ainda em andamento.", resultados: [] });
   }
 
   const fontes = (
-    body.fonte_id
-      ? db.prepare("SELECT * FROM fontes WHERE id = ?").all(body.fonte_id)
+    opcoes.fonte_id
+      ? db.prepare("SELECT * FROM fontes WHERE id = ?").all(opcoes.fonte_id)
       : db.prepare("SELECT * FROM fontes WHERE tipo = 'rss' AND ativa = 1").all()
   ) as unknown as Fonte[];
 
@@ -71,4 +52,32 @@ export async function POST(req: Request) {
   } finally {
     coletandoAgora = false;
   }
+}
+
+export async function GET(req: Request) {
+  // Coleta automatica sem corpo: o middleware Node clona POST e, se o cliente fecha, o Next registra ECONNRESET.
+  if (new URL(req.url).searchParams.get("automatico") === "1") {
+    return executarColeta({ automatico: true });
+  }
+
+  const db = getDb();
+  const row = db
+    .prepare("SELECT COUNT(*) as total FROM fontes WHERE tipo = 'rss' AND ativa = 1")
+    .get() as { total: number };
+  return NextResponse.json({
+    rodando: coletandoAgora,
+    ultima_execucao: ultimaExecucao,
+    novas_ultima: novasUltima,
+    duplicadas_ultima: duplicadasUltima,
+    fontes_ativas: row.total,
+    intervalo_segundos: 20,
+  });
+}
+
+export async function POST(req: Request) {
+  const body = (await req.json().catch(() => ({}))) as {
+    fonte_id?: string;
+    automatico?: boolean;
+  };
+  return executarColeta(body);
 }

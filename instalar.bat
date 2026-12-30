@@ -32,7 +32,7 @@ if %NODE_MAJOR% LSS 22 (
   exit /b 1
 )
 
-echo  [1/3] Instalando dependencias do painel...
+echo  [1/4] Instalando dependencias do painel...
 call npm install
 if %errorlevel% neq 0 (
   color 0C
@@ -42,14 +42,32 @@ if %errorlevel% neq 0 (
 )
 
 echo.
-echo  [2/3] Instalando motor do WhatsApp (Multi-Instancia QR)...
+echo  [2/4] Instalando motor do WhatsApp (Multi-Instancia QR)...
 pushd servicos\whatsapp
 call npm install
+if %errorlevel% neq 0 (
+  popd
+  color 0C
+  echo  [ERRO] Falha ao instalar dependencias do WhatsApp.
+  pause
+  exit /b 1
+)
 popd
 
 echo.
-echo  [3/3] Subindo Pega Oferta (Painel + WhatsApp + Coletor 20s)...
+echo  [3/4] Compilando painel (producao)...
+if exist .next rmdir /s /q .next
+call npm run build
+if %errorlevel% neq 0 (
+  color 0C
+  echo  [ERRO] Falha ao compilar o painel.
+  pause
+  exit /b 1
+)
+
+echo.
+echo  [4/4] Subindo Pega Oferta (Painel + WhatsApp + Coletor 20s)...
 echo  Abrindo http://localhost:3000/instalar no navegador...
 echo.
 start "" cmd /c "timeout /t 4 /nobreak >nul && start http://localhost:3000/instalar"
-call npm run tudo
+call node scripts/tudo.mjs --producao

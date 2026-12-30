@@ -1,4 +1,5 @@
 import { tickPilotoAutomatico } from "./lib/automacao";
+import { atualizarFilaFotos } from "./lib/fila-foto-job";
 import { getDbGrupos, rodadaDeEnvios } from "./lib/grupos";
 import { religarLinksSemLoja } from "./lib/religar-links";
 
@@ -13,6 +14,7 @@ const g = globalThis as typeof globalThis & {
   __pilotoTimer?: ReturnType<typeof setInterval>;
   __enviosTimer?: ReturnType<typeof setInterval>;
   __linksTimer?: ReturnType<typeof setInterval>;
+  __fotosTimer?: ReturnType<typeof setInterval>;
 };
 
 // Busca de ofertas: no ritmo que a pessoa configurou
@@ -38,4 +40,17 @@ if (!g.__linksTimer) {
   g.__linksTimer = setInterval(() => {
     religarLinksSemLoja().catch(() => {});
   }, 60_000);
+}
+
+// Foto que nao veio na coleta: tenta de novo a cada 3 min e so ativa se a promocao ainda vale
+if (!g.__fotosTimer) {
+  g.__fotosTimer = setInterval(() => {
+    atualizarFilaFotos()
+      .then((r) => {
+        if (r.ativadas || r.descartadas) {
+          console.log(`[fotos] ${r.ativadas} ativada(s), ${r.descartadas} descartada(s)`);
+        }
+      })
+      .catch(() => {});
+  }, 180_000);
 }

@@ -115,6 +115,10 @@ export function getDbGrupos() {
   // Modos antigos ("com seguranca" / "total") viram automatico, com os mesmos ajustes
   db.exec("UPDATE grupos_auto SET modo = 'auto' WHERE modo IN ('seguro', 'total')");
   migrarDestinosAntigos(db);
+  db.exec(
+    `DELETE FROM grupo_esteira WHERE status = 'fila' AND manual = 0
+     AND oferta_id IN (SELECT id FROM ofertas WHERE status = 'pendente_foto')`
+  );
   pronto = true;
   ligarFontesDeNichoUmaVez(db);
   reclassificarNichosNovosUmaVez(db);
@@ -445,7 +449,7 @@ export function triarGrupo(jid: string): { fila: number; descartadas: number } {
     .prepare(
       `SELECT o.id, o.titulo, o.loja, o.preco, o.preco_antigo, o.imagem_url, o.desconto_pct, o.cupom, o.url_afiliado, o.nichos
        FROM ofertas o
-       WHERE o.exemplo = 0 AND o.status != 'descartada'
+       WHERE o.exemplo = 0 AND o.status NOT IN ('descartada', 'pendente_foto')
          AND NOT EXISTS (SELECT 1 FROM grupo_esteira x WHERE x.jid = ? AND x.oferta_id = o.id)`
     )
     .all(jid) as unknown as OfertaTriagem[];
@@ -521,7 +525,7 @@ export function esteiraDoGrupo(jid: string, limite = 200) {
         .prepare(
           `SELECT x.oferta_id, x.status, x.motivo, x.manual, x.atualizado_em, o.*
            FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-           WHERE x.jid = ? AND x.status = ? ${status === "fila" ? "AND o.status != 'descartada'" : ""}
+           WHERE x.jid = ? AND x.status = ? ${status === "fila" ? "AND o.status NOT IN ('descartada', 'pendente_foto')" : ""}
            ORDER BY ${ordem} LIMIT ?`
         )
         .all(jid, status, limite) as unknown as Array<Record<string, unknown>>
@@ -562,7 +566,7 @@ export function esteiraDoGrupo(jid: string, limite = 200) {
       db
         .prepare(
           `SELECT COUNT(*) as n FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-           WHERE x.jid = ? AND x.status = ? ${status === "fila" ? "AND o.status != 'descartada'" : ""}`
+           WHERE x.jid = ? AND x.status = ? ${status === "fila" ? "AND o.status NOT IN ('descartada', 'pendente_foto')" : ""}`
         )
         .get(jid, status) as { n: number }
     ).n;
@@ -637,7 +641,7 @@ function melhoresDaFila(jid: string, desde: string, quantidade: number): string[
     .prepare(
       `SELECT o.id, o.titulo, o.loja, o.preco, o.preco_antigo, o.desconto_pct, o.cupom, o.imagem_url, o.criado_em
        FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-       WHERE x.jid = ? AND x.status = 'fila' AND o.status != 'descartada' AND o.criado_em >= ?
+       WHERE x.jid = ? AND x.status = 'fila' AND o.status NOT IN ('descartada', 'pendente_foto') AND o.criado_em >= ?
        ORDER BY o.criado_em DESC LIMIT 300`
     )
     .all(jid, desde) as unknown as Array<DadosNota & { id: string; criado_em: string }>;
@@ -683,7 +687,7 @@ export async function enviarDoGrupo(
         db
           .prepare(
             `SELECT x.oferta_id FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-             WHERE x.jid = ? AND x.status = 'fila' AND o.status != 'descartada' AND o.criado_em >= ?
+             WHERE x.jid = ? AND x.status = 'fila' AND o.status NOT IN ('descartada', 'pendente_foto') AND o.criado_em >= ?
              ORDER BY o.criado_em DESC LIMIT ?`
           )
           .all(jid, desde, quantidade) as Array<{ oferta_id: string }>
@@ -759,7 +763,7 @@ export function resumoDosGrupos(): ResumoGrupo[] {
     na_fila: (
       db
         .prepare(
-          "SELECT COUNT(*) as n FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id WHERE x.jid = ? AND x.status = 'fila' AND o.status != 'descartada'"
+          "SELECT COUNT(*) as n FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id WHERE x.jid = ? AND x.status = 'fila' AND o.status NOT IN ('descartada', 'pendente_foto')"
         )
         .get(g.jid) as { n: number }
     ).n,
@@ -824,7 +828,7 @@ export function esteiraUnica(filtroJid?: string | null, limite = 150) {
           `SELECT x.jid, x.oferta_id, x.motivo, x.atualizado_em, o.titulo, o.loja, o.preco, o.desconto_pct, o.cupom,
                   o.imagem_url, o.url_afiliado, o.criado_em
            FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-           WHERE x.jid IN (${marcadores}) AND x.status = ? ${status === "fila" ? "AND o.status != 'descartada'" : ""}
+           WHERE x.jid IN (${marcadores}) AND x.status = ? ${status === "fila" ? "AND o.status NOT IN ('descartada', 'pendente_foto')" : ""}
            ORDER BY ${ordem} LIMIT ?`
         )
         .all(...jids, status, limite) as Array<Record<string, unknown>>
@@ -835,7 +839,7 @@ export function esteiraUnica(filtroJid?: string | null, limite = 150) {
       db
         .prepare(
           `SELECT COUNT(*) as n FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-           WHERE x.jid IN (${marcadores}) AND x.status = ? ${status === "fila" ? "AND o.status != 'descartada'" : ""}`
+           WHERE x.jid IN (${marcadores}) AND x.status = ? ${status === "fila" ? "AND o.status NOT IN ('descartada', 'pendente_foto')" : ""}`
         )
         .get(...jids, status) as { n: number }
     ).n;
@@ -845,7 +849,7 @@ export function esteiraUnica(filtroJid?: string | null, limite = 150) {
     db
       .prepare(
         `SELECT o.id, o.titulo, o.loja, o.preco, o.desconto_pct, o.cupom, o.imagem_url, o.url_afiliado, o.criado_em
-         FROM ofertas o WHERE o.exemplo = 0 AND o.status != 'descartada'
+         FROM ofertas o WHERE o.exemplo = 0 AND o.status NOT IN ('descartada', 'pendente_foto')
          ORDER BY o.criado_em DESC LIMIT ?`
       )
       .all(Math.min(limite, 80)) as Array<Record<string, unknown>>
@@ -861,7 +865,7 @@ export function esteiraUnica(filtroJid?: string | null, limite = 150) {
     }));
   }
   const totalChegaram = (
-    db.prepare("SELECT COUNT(*) as n FROM ofertas WHERE exemplo = 0 AND status != 'descartada'").get() as { n: number }
+    db.prepare("SELECT COUNT(*) as n FROM ofertas WHERE exemplo = 0 AND status NOT IN ('descartada', 'pendente_foto')").get() as { n: number }
   ).n;
 
   return {

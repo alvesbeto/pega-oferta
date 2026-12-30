@@ -8,9 +8,11 @@ import {
   type LojaDetectada,
 } from "./afiliado";
 import type { Marca } from "./db";
-import { extrairMetadadosUrl } from "./scraper-og";
+import { extrairMetadadosUrl, metaVazia } from "./scraper-og";
+import { fotoCombinaComUrlProduto } from "./fila-foto";
 import { finalizarLinkAfiliado, fotoProdutoShopee } from "./shopee-api";
-import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
+import { lerProdutoMercadoLivre } from "./mercado-livre";
+import { tituloParedeMercadoLivre, urlProdutoMercadoLivre } from "./vitrine-ml";
 import { extrairPrecos } from "./preco";
 
 export { extrairPrecos };
@@ -269,13 +271,23 @@ export async function parsearTextoOferta(
 ): Promise<OfertaParseada> {
   const { encontrada: urlEncontrada, expandida: urlExpandida } = await urlDaLojaNaMensagem(textoBruto);
   const meta = urlExpandida
-    ? await extrairMetadadosUrl(urlExpandida, exigirFotoDaLoja)
-    : { imagemUrl: "", tituloPagina: "" };
+    ? { ...(await extrairMetadadosUrl(urlExpandida, exigirFotoDaLoja)) }
+    : metaVazia();
+  // HTTP sem cookie cai na parede "Seguranca — Mercado Livre". O titulo e a foto de la nao valem.
+  if (tituloParedeMercadoLivre(meta.tituloPagina)) {
+    meta.tituloPagina = "";
+    meta.imagemUrl = "";
+  }
+  if (meta.imagemUrl && urlExpandida && !fotoCombinaComUrlProduto(meta.imagemUrl, urlExpandida)) {
+    meta.imagemUrl = "";
+  }
   // A pagina nao entregou a foto: Mercado Livre pelo Chrome logado, Shopee pela API de afiliados
   if (urlExpandida && !meta.imagemUrl) {
-    meta.imagemUrl =
-      (await extrairFotoProdutoMercadoLivre(urlExpandida).catch(() => "")) ||
-      (await fotoProdutoShopee(urlExpandida).catch(() => ""));
+    const produtoMl = urlProdutoMercadoLivre(urlExpandida)
+      ? await lerProdutoMercadoLivre(urlExpandida).catch(() => ({ foto: "", titulo: "" }))
+      : { foto: "", titulo: "" };
+    meta.imagemUrl = produtoMl.foto || (await fotoProdutoShopee(urlExpandida).catch(() => ""));
+    if (!meta.tituloPagina && produtoMl.titulo) meta.tituloPagina = produtoMl.titulo;
   }
   const { preco, precoAntigo, descontoPct } = extrairPrecos(textoBruto);
   const cupom = extrairCupom(textoBruto);

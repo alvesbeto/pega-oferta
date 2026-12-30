@@ -4,6 +4,7 @@ import { parsearTextoOferta } from "@/lib/parser";
 import { jaExisteRecente } from "@/lib/coletor";
 import { registrarCupomAutomatico } from "@/lib/scraper-og";
 import { registrarPrecoHistorico } from "@/lib/db-v3";
+import { statusInicialDaOferta } from "@/lib/fila-foto";
 
 export async function GET(req: Request) {
   expirarOfertasAntigas();
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
     sql += " AND status = ?";
     params.push(status);
   } else {
-    sql += " AND status != 'descartada'";
+    sql += " AND status NOT IN ('descartada', 'pendente_foto')";
   }
   sql += " AND exemplo = 0";
   if (loja && loja !== "todas") {
@@ -48,6 +49,7 @@ export async function GET(req: Request) {
     aprovada: por.aprovada || 0,
     enviada: por.enviada || 0,
     expiradas: por.descartada || 0,
+    pendente_foto: por.pendente_foto || 0,
     todas: (por.nova || 0) + (por.aprovada || 0) + (por.enviada || 0),
   };
   return NextResponse.json({ ofertas, contagem });
@@ -91,7 +93,7 @@ export async function POST(req: Request) {
 
   const id = gerarId("ofr");
   const agora = new Date().toISOString();
-  const statusInicial = body.aprovar ? "aprovada" : "nova";
+  const statusInicial = statusInicialDaOferta(parseada.imagem_url, body.aprovar ? "aprovada" : "nova");
 
   db.prepare(`
     INSERT INTO ofertas (

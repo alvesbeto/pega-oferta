@@ -49,7 +49,7 @@ export interface Oferta {
   url_afiliado: string;
   imagem_url: string;
   hash_dedup: string;
-  status: "nova" | "aprovada" | "enviada" | "descartada";
+  status: "nova" | "aprovada" | "enviada" | "descartada" | "pendente_foto";
   cliques: number;
   exemplo: number;
   origem_label?: string;
@@ -230,8 +230,18 @@ export function getDb(): DatabaseSync {
 
   seedInitialData(db);
   limparDemosEDuplicadas(db);
+  migrarOfertasSemFoto(db);
   dbInstance = db;
   return db;
+}
+
+/** Oferta ativa sem foto https vai para a fila de pendencias. Enviada nao volta. */
+function migrarOfertasSemFoto(db: DatabaseSync) {
+  db.prepare(
+    `UPDATE ofertas SET status = 'pendente_foto'
+     WHERE exemplo = 0 AND status IN ('nova', 'aprovada')
+       AND (imagem_url IS NULL OR imagem_url NOT LIKE 'https://%')`
+  ).run();
 }
 
 export function gerarId(prefixo: string): string {
@@ -319,7 +329,7 @@ export function expirarOfertasAntigas(): number {
   const limiteIso = new Date(Date.now() - horas * 3600 * 1000).toISOString();
   const r = db
     .prepare(
-      "UPDATE ofertas SET status = 'descartada' WHERE status IN ('nova', 'aprovada') AND criado_em < ?"
+      "UPDATE ofertas SET status = 'descartada' WHERE status IN ('nova', 'aprovada', 'pendente_foto') AND criado_em < ?"
     )
     .run(limiteIso);
   // Remove definitivamente descartadas com mais de 7 dias para manter o banco leve

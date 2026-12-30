@@ -30,7 +30,7 @@ interface Oferta {
   url_original: string;
   url_afiliado: string;
   imagem_url: string;
-  status: "nova" | "aprovada" | "enviada" | "descartada";
+  status: "nova" | "aprovada" | "enviada" | "descartada" | "pendente_foto";
   cliques: number;
   exemplo: number;
   origem_label?: string;
@@ -323,23 +323,32 @@ export default function OfertasPage() {
               Status:
             </span>
             <div className="inline-flex flex-wrap rounded-[10px] bg-rebaixo/70 p-0.5">
-              {["todas", "nova", "aprovada", "enviada", "expiradas"].map((st) => (
+              {(
+                [
+                  { id: "todas", label: "Todas" },
+                  { id: "nova", label: "Nova" },
+                  { id: "aprovada", label: "Aprovada" },
+                  { id: "enviada", label: "Enviada" },
+                  { id: "pendente_foto", label: "Pendências" },
+                  { id: "expiradas", label: "Expiradas" },
+                ] as const
+              ).map((st) => (
                 <button
-                  key={st}
+                  key={st.id}
                   type="button"
                   onClick={() => {
-                    setStatusFiltro(st);
+                    setStatusFiltro(st.id);
                     setPagina(1);
                   }}
-                  className={`h-8 rounded-[8px] px-2.5 text-xs font-semibold capitalize transition ${
-                    statusFiltro === st
+                  className={`h-8 rounded-[8px] px-2.5 text-xs font-semibold transition ${
+                    statusFiltro === st.id
                       ? "bg-fogo text-white shadow-xs"
                       : "text-tinta-2 hover:text-tinta"
                   }`}
                 >
-                  {st}
-                  {contagem[st] !== undefined && (
-                    <span className="num ml-1 opacity-70">{contagem[st]}</span>
+                  {st.label}
+                  {contagem[st.id] !== undefined && (
+                    <span className="num ml-1 opacity-70">{contagem[st.id]}</span>
                   )}
                 </button>
               ))}
@@ -516,11 +525,12 @@ export default function OfertasPage() {
                   <button
                     type="button"
                     onClick={() => disparar(o.id)}
-                    disabled={disparandoId === o.id}
+                    disabled={disparandoId === o.id || o.status === "pendente_foto"}
+                    title={o.status === "pendente_foto" ? "Sem foto: a oferta espera na fila de pendências" : undefined}
                     className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[9px] bg-acao px-3 text-xs font-semibold text-acao-texto transition hover:bg-acao-forte disabled:opacity-60"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    <span>{disparandoId === o.id ? "Enviando..." : "Disparar"}</span>
+                    <span>{disparandoId === o.id ? "Enviando..." : o.status === "pendente_foto" ? "Sem foto" : "Disparar"}</span>
                   </button>
 
                   <button

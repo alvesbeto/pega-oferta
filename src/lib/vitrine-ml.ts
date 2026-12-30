@@ -4,6 +4,7 @@
  */
 
 /** Os tres enderecos de produto do ML: catalogo (/p/MLB1), anuncio (MLB-1-nome) e familia (/up/MLBU1). */
+const RE_CAMINHO_PRODUTO_ML = /\/(?:p\/MLB\d+|up\/MLBU\d+|MLB-?\d+)(?:[-/]|$)/i;
 const RE_PRODUTO_ML =
   /^(?:https?:\/\/)?((?:www\.)?mercadolivre\.com\.br\/(?:[^"?#]*\/)?(?:p\/MLB|up\/MLBU)\d+|(?:produto|www)\.mercadolivre\.com\.br\/MLB-\d+[^"?#]*)(?:[?#]|$)/i;
 
@@ -27,4 +28,36 @@ export function produtoDoHtmlDaVitrineML(htmlBruto: string): string | null {
   const url = primeiro.match(/"metadata":\{[\s\S]*?"url":"([^"]*)"/)?.[1];
   const m = url?.match(RE_PRODUTO_ML);
   return m ? `https://${m[1]}` : null;
+}
+
+/**
+ * URL que o Chrome logado pode abrir. Familia `/up/MLBU` entra junto de catalogo e anuncio.
+ * Devolve undefined para encurtador, vitrine e pagina que nao e produto.
+ */
+export function urlProdutoMercadoLivre(valor: string): string | undefined {
+  try {
+    const u = new URL(valor);
+    if (
+      u.protocol !== "https:" ||
+      !/^(?:www\.|produto\.)?mercadolivre\.com\.br$/i.test(u.hostname) ||
+      u.username ||
+      u.password ||
+      u.port ||
+      !RE_CAMINHO_PRODUTO_ML.test(u.pathname)
+    ) {
+      return;
+    }
+    u.hash = "";
+    for (const chave of [...u.searchParams.keys()]) {
+      if (/^(matt_|utm_|tracking)/i.test(chave)) u.searchParams.delete(chave);
+    }
+    return u.href;
+  } catch {
+    return;
+  }
+}
+
+/** Titulo da parede de seguranca do Mercado Livre, nao do produto. */
+export function tituloParedeMercadoLivre(titulo: string): boolean {
+  return /^(seguran[cç]a|verifica[cç][aã]o de conta|account verification)\b/i.test(titulo.trim());
 }

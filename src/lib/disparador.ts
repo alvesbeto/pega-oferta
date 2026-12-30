@@ -13,6 +13,7 @@ import { linkComTagDoUsuario, linkDeLojaOficial } from "./afiliado";
 import { credenciaisShopee } from "./shopee-api";
 import { cabecalhosWhatsapp } from "./segredo-interno";
 import { PREFIXO_BUFFER, publicarOfertaNoBuffer } from "./buffer";
+import { fotoOfertaValida } from "./fila-foto";
 
 export interface ResultadoDisparo {
   ok: boolean;
@@ -42,6 +43,14 @@ export function motivoBloqueioLink(oferta: Oferta, marca: Marca | undefined): st
 
 const MSG_LINK_AGREGADOR =
   "Essa oferta nao tem link oficial de loja (Amazon, Mercado Livre, Shopee ou AliExpress). Ela foi bloqueada para nao postar link sem a sua comissao.";
+
+export const MSG_SEM_FOTO =
+  "Oferta sem foto. Ela fica nas pendencias ate a foto carregar e a promocao ser conferida.";
+
+function bloqueioSemFoto(oferta: Oferta): string | null {
+  if (oferta.status === "pendente_foto" || !fotoOfertaValida(oferta.imagem_url)) return MSG_SEM_FOTO;
+  return null;
+}
 
 /** Texto padrao de quando o modo teste segura um envio. */
 export const MSG_MODO_TESTE = "Modo teste ativo: nada foi enviado de verdade (registrado como simulado).";
@@ -275,6 +284,10 @@ export async function dispararOferta(
   if (bloqueioLink) {
     return { ok: false, status: "erro", detalhe: bloqueioLink, mensagem, enviosCriados: 0 };
   }
+  const semFoto = bloqueioSemFoto(oferta);
+  if (semFoto) {
+    return { ok: false, status: "erro", detalhe: semFoto, mensagem, enviosCriados: 0 };
+  }
 
   // Travas de seguranca (anti-ban). Valem no modo teste tambem, senao a simulacao nao mostra o ritmo real.
   if (!ignorarTravas) {
@@ -436,6 +449,10 @@ export async function dispararOfertaEmGrupos(
   const bloqueioLink = motivoBloqueioLink(oferta, marca);
   if (bloqueioLink) {
     return { ...base, ok: false, status: "erro", detalhe: bloqueioLink, enviados: 0, resultados: [] };
+  }
+  const semFoto = bloqueioSemFoto(oferta);
+  if (semFoto) {
+    return { ...base, ok: false, status: "erro", detalhe: semFoto, enviados: 0, resultados: [] };
   }
 
   if (!opcoes.ignorarTravas) {

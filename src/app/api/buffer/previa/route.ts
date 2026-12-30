@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       ? db.prepare("SELECT * FROM ofertas WHERE id = ?").get(body.oferta_id)
       : db
           .prepare(
-            "SELECT * FROM ofertas WHERE length(imagem_url) > 0 AND preco > 0 AND status != 'descartada' ORDER BY criado_em DESC LIMIT 1"
+            "SELECT * FROM ofertas WHERE length(imagem_url) > 0 AND preco > 0 AND status NOT IN ('descartada', 'pendente_foto') ORDER BY criado_em DESC LIMIT 1"
           )
           .get()
   ) as Oferta | undefined;

@@ -413,6 +413,7 @@ O WhatsApp por QR precisa de uma máquina ligada o tempo todo: seu computador ou
 
 - **WhatsApp não gera QR (npm 11 bloqueando scripts):** dentro de `servicos/whatsapp`, rode `npm approve-scripts --allow-scripts-pending` e `npm install` de novo.
 - **`node:sqlite` não encontrado:** o Node está velho. Precisa ser 22.5 ou mais novo (`node -v`).
+- **`instalar.sh` / `npm run build` para com `WasmHash` e `reading 'length'`:** o instalador já apaga `.next` e o build tenta de novo. Se ainda falhar, apague a pasta `.next` e rode `npm run build`.
 - **Nenhuma oferta chegando:** veja se tem fonte ativa em **Fontes & Espelho** e clique em **Ofertas → Sincronizar agora**.
 - **"O link dessa oferta não tem a SUA tag":** a tag daquela loja está vazia ou incompleta em **Contas de Afiliado** (no Mercado Livre precisa do `matt_word` e do `matt_tool`).
 - **"Endereço não permitido":** você abriu o painel por um domínio ou IP que não está em `NEXT_PUBLIC_APP_URL` / `PEGA_HOSTS_PERMITIDOS` no `.env`.

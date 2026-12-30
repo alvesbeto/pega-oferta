@@ -7,6 +7,7 @@ import { dispararOferta } from "@/lib/disparador";
 import { registrarCupomAutomatico } from "@/lib/scraper-og";
 import { registrarPrecoHistorico } from "@/lib/db-v3";
 import { autenticarApiV1 } from "@/lib/api-tokens";
+import { statusInicialDaOferta } from "@/lib/fila-foto";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
 
   const id = gerarId("ofr");
   const imagem = (espelhada ? "" : (body.imagem_url || "").trim()) || parseada.imagem_url;
-  const statusInicial = body.disparar ? "aprovada" : "nova";
+  const statusInicial = statusInicialDaOferta(imagem, body.disparar ? "aprovada" : "nova");
 
   const criadoEm =
     body.criado_em && !Number.isNaN(Date.parse(body.criado_em))

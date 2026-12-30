@@ -26,9 +26,15 @@ export async function POST(
     if (!r) {
       return NextResponse.json({ ok: false, erro: "Oferta nao encontrada." }, { status: 404 });
     }
+    if (!r.ok && /sem foto/i.test(r.detalhe)) {
+      return NextResponse.json({ ...r, erro: r.detalhe }, { status: 422 });
+    }
     return NextResponse.json(r);
   }
 
   const resultado = await dispararOferta(id, Boolean(body.ignorar_travas));
+  if (!resultado.ok && /sem foto/i.test(resultado.detalhe)) {
+    return NextResponse.json({ ...resultado, erro: resultado.detalhe }, { status: 422 });
+  }
   return NextResponse.json(resultado, { status: resultado.ok ? 200 : 422 });
 }

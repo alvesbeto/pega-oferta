@@ -41,7 +41,7 @@ export function previaDasRegras(regras: RegrasRedes): PreviaRegras {
   const ofertas = getDb()
     .prepare(
       `SELECT id, titulo, loja, preco, preco_antigo, imagem_url, desconto_pct, cupom, url_afiliado, nichos
-       FROM ofertas WHERE exemplo = 0 AND status != 'descartada' AND criado_em >= ? ORDER BY criado_em DESC LIMIT 1500`
+       FROM ofertas WHERE exemplo = 0 AND status NOT IN ('descartada', 'pendente_foto') AND criado_em >= ? ORDER BY criado_em DESC LIMIT 1500`
     )
     .all(desde) as unknown as Array<{
     id: string;

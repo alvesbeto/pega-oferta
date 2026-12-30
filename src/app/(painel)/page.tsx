@@ -66,7 +66,7 @@ export default async function InicioPage() {
 
   const ofertas = db
     .prepare(
-      "SELECT * FROM ofertas WHERE exemplo = 0 AND status != 'descartada' ORDER BY criado_em DESC LIMIT 100"
+      "SELECT * FROM ofertas WHERE exemplo = 0 AND status NOT IN ('descartada', 'pendente_foto') ORDER BY criado_em DESC LIMIT 100"
     )
     .all() as unknown as Oferta[];
   const fontes = db.prepare("SELECT * FROM fontes").all() as unknown as Fonte[];

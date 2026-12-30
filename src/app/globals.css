@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@source not "../../dados";
+@source not "../../.next";
+@source not "../../servicos/whatsapp";
 
 /*
  * pega-oferta v4.0 — Sistema visual editorial quente (Etapa 1).

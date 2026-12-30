@@ -35,7 +35,7 @@ export default async function PainelLayout({
 
   const pendentes = (
     db
-      .prepare("SELECT COUNT(*) as total FROM ofertas WHERE status IN ('nova', 'aprovada') AND exemplo = 0")
+      .prepare("SELECT COUNT(*) as total FROM ofertas WHERE status IN ('nova', 'aprovada', 'pendente_foto') AND exemplo = 0")
       .get() as { total: number }
   ).total;
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { fotoOfertaValida } from "@/lib/fila-foto";
 
 export async function PATCH(
   req: Request,
@@ -14,16 +15,21 @@ export async function PATCH(
     cupom?: string;
   };
 
-  const existente = db.prepare("SELECT id FROM ofertas WHERE id = ?").get(id);
+  const existente = db.prepare("SELECT id, imagem_url FROM ofertas WHERE id = ?").get(id) as
+    | { id: string; imagem_url: string }
+    | undefined;
   if (!existente) {
     return NextResponse.json({ erro: "Oferta nao encontrada." }, { status: 404 });
   }
 
-  if (body.status !== undefined && !["nova", "aprovada", "enviada", "descartada"].includes(body.status)) {
+  if (body.status !== undefined && !["nova", "aprovada", "enviada", "descartada", "pendente_foto"].includes(body.status)) {
     return NextResponse.json({ erro: "Status invalido." }, { status: 400 });
   }
   if (typeof body.preco === "number" && !(Number.isFinite(body.preco) && body.preco >= 0)) {
     return NextResponse.json({ erro: "Preco invalido." }, { status: 400 });
+  }
+  if (body.status && ["nova", "aprovada", "enviada"].includes(body.status) && !fotoOfertaValida(existente.imagem_url)) {
+    return NextResponse.json({ erro: "Oferta sem foto nao pode ser ativada." }, { status: 422 });
   }
   if (body.status) {
     db.prepare("UPDATE ofertas SET status = ? WHERE id = ?").run(body.status, id);

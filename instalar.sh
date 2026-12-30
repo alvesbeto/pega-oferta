@@ -20,17 +20,22 @@ if [ "$NODE_MAJOR" -lt 22 ]; then
   exit 1
 fi
 
-echo "[1/3] Instalando dependências do painel..."
+echo "[1/4] Instalando dependências do painel..."
 npm install
 
 echo ""
-echo "[2/3] Instalando motor do WhatsApp (Multi-Instância QR)..."
+echo "[2/4] Instalando motor do WhatsApp (Multi-Instância QR)..."
 (cd servicos/whatsapp && npm install)
 
 echo ""
-echo "[3/3] Subindo Pega Oferta (Painel + WhatsApp + Coletor 20s)..."
+echo "[3/4] Compilando painel (produção)..."
+rm -rf .next
+npm run build
+
+echo ""
+echo "[4/4] Subindo Pega Oferta (Painel + WhatsApp + Coletor 20s)..."
 echo "Abra http://localhost:3000/instalar no navegador."
 echo ""
 
 (sleep 4 && (open "http://localhost:3000/instalar" 2>/dev/null || xdg-open "http://localhost:3000/instalar" 2>/dev/null || true)) &
-npm run tudo
+node scripts/tudo.mjs --producao

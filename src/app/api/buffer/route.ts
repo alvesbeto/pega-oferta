@@ -68,7 +68,7 @@ function exemplos() {
   const db = getDb();
   const ofertas = db
     .prepare(
-      "SELECT * FROM ofertas WHERE length(imagem_url) > 0 AND preco > 0 AND status != 'descartada' ORDER BY criado_em DESC LIMIT 8"
+      "SELECT * FROM ofertas WHERE length(imagem_url) > 0 AND preco > 0 AND status NOT IN ('descartada', 'pendente_foto') ORDER BY criado_em DESC LIMIT 8"
     )
     .all() as unknown as Oferta[];
   const marcas = new Map<string, Marca | undefined>();

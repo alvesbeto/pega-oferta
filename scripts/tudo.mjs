@@ -106,10 +106,9 @@ async function rodarColetorContinuo() {
   if (coletandoFontes) return;
   coletandoFontes = true;
   try {
-    const res = await fetch(`${appUrl}/api/fontes/coletar`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-pega-segredo": SEGREDO },
-      body: JSON.stringify({ automatico: true }),
+    const res = await fetch(`${appUrl}/api/fontes/coletar?automatico=1`, {
+      method: "GET",
+      headers: { "x-pega-segredo": SEGREDO },
     });
     if (!res.ok) return;
     const out = await res.json().catch(() => ({}));
