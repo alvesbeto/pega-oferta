@@ -110,11 +110,7 @@ async function rodarColetorContinuo() {
       method: "GET",
       headers: { "x-pega-segredo": SEGREDO },
     });
-    if (!res.ok) return;
-    const out = await res.json().catch(() => ({}));
-    if (out?.novas > 0) {
-      console.log(`[coletor-20s] +${out.novas} novas ofertas (${out.duplicadas || 0} duplicadas barradas)`);
-    }
+    await res.arrayBuffer().catch(() => null);
   } catch {
     /* servidor ainda subindo */
   } finally {

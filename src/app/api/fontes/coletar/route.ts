@@ -9,25 +9,33 @@ let ultimaExecucao: string | null = null;
 let novasUltima = 0;
 let duplicadasUltima = 0;
 
-async function executarColeta(opcoes: { fonte_id?: string; automatico?: boolean }) {
+type RespostaColeta =
+  | { pulado: true; motivo: string; resultados: [] }
+  | { resultados: ResultadoColeta[]; novas: number; duplicadas: number };
+
+async function executarColeta(
+  opcoes: { fonte_id?: string; automatico?: boolean; skipLock?: boolean }
+): Promise<RespostaColeta> {
   const db = getDb();
 
-  if (coletandoAgora && opcoes.automatico) {
-    return NextResponse.json({ pulado: true, motivo: "Coleta anterior ainda em andamento.", resultados: [] });
+  if (!opcoes.skipLock) {
+    if (coletandoAgora && opcoes.automatico) {
+      return { pulado: true, motivo: "Coleta anterior ainda em andamento.", resultados: [] };
+    }
+    coletandoAgora = true;
   }
 
-  const fontes = (
-    opcoes.fonte_id
-      ? db.prepare("SELECT * FROM fontes WHERE id = ?").all(opcoes.fonte_id)
-      : db.prepare("SELECT * FROM fontes WHERE tipo = 'rss' AND ativa = 1").all()
-  ) as unknown as Fonte[];
-
-  if (fontes.length === 0) {
-    return NextResponse.json({ resultados: [], novas: 0, duplicadas: 0 });
-  }
-
-  coletandoAgora = true;
   try {
+    const fontes = (
+      opcoes.fonte_id
+        ? db.prepare("SELECT * FROM fontes WHERE id = ?").all(opcoes.fonte_id)
+        : db.prepare("SELECT * FROM fontes WHERE tipo = 'rss' AND ativa = 1").all()
+    ) as unknown as Fonte[];
+
+    if (fontes.length === 0) {
+      return { resultados: [], novas: 0, duplicadas: 0 };
+    }
+
     const settled = await Promise.allSettled(fontes.map((f) => coletarFonteRss(f)));
     const resultados: ResultadoColeta[] = settled.map((item, i) => {
       if (item.status === "fulfilled") return item.value;
@@ -48,16 +56,26 @@ async function executarColeta(opcoes: { fonte_id?: string; automatico?: boolean 
     novasUltima = novas;
     duplicadasUltima = duplicadas;
 
-    return NextResponse.json({ resultados, novas, duplicadas });
+    if (opcoes.automatico && novas > 0) {
+      console.log(`[coletor-20s] +${novas} novas ofertas (${duplicadas} duplicadas barradas)`);
+    }
+
+    return { resultados, novas, duplicadas };
   } finally {
     coletandoAgora = false;
   }
 }
 
 export async function GET(req: Request) {
-  // Coleta automatica sem corpo: o middleware Node clona POST e, se o cliente fecha, o Next registra ECONNRESET.
+  // Coleta automatica: resposta imediata e trabalho em segundo plano, para o cliente HTTP
+  // nao segurar a conexao (evita ECONNRESET / uncaughtException no Next quando a coleta demora).
   if (new URL(req.url).searchParams.get("automatico") === "1") {
-    return executarColeta({ automatico: true });
+    if (coletandoAgora) {
+      return NextResponse.json({ pulado: true, motivo: "Coleta anterior ainda em andamento.", resultados: [] });
+    }
+    coletandoAgora = true;
+    void executarColeta({ automatico: true, skipLock: true });
+    return NextResponse.json({ aceito: true });
   }
 
   const db = getDb();
@@ -79,5 +97,6 @@ export async function POST(req: Request) {
     fonte_id?: string;
     automatico?: boolean;
   };
-  return executarColeta(body);
+  const out = await executarColeta(body);
+  return NextResponse.json(out);
 }
